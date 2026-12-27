@@ -20,11 +20,10 @@
   button.danger { background:var(--ng); border-color:var(--ng); font-weight:bold; }
   button.sel { outline:3px solid var(--warn); background:#4a4326; }
   button:disabled { opacity:.35; cursor:not-allowed; }
-  input { font:inherit; font-size:16px; width:100%; padding:9px; border-radius:8px; border:1px solid var(--line); background:#0d1429; color:var(--text); }
+  input, textarea { font:inherit; font-size:16px; width:100%; padding:9px; border-radius:8px; border:1px solid var(--line); background:#0d1429; color:var(--text); }
   .names { display:grid; grid-template-columns:44px 1fr; gap:8px; align-items:center; margin:10px 0; }
   .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin:10px 0; }
   .grid button { margin:0; }
-  .story { white-space:pre-line; border-left:3px solid var(--main); padding-left:12px; }
   .hint { font-size:19px; font-weight:bold; color:var(--warn); }
   .clock { font-size:60px; font-weight:bold; font-variant-numeric:tabular-nums; text-align:center; line-height:1.3; }
   .clock.over { color:var(--ng); }
@@ -63,42 +62,20 @@
    差し替え用コンテンツ（ここだけ編集すれば入れ替えられます）
    ============================================================ */
 
-// クイズの問題バンク。q：問題文、a：○なら true、×なら false。何問でも追加できます。
+// ミッションの○×問題。問題文だけを書く（このファイルは公開されるため、正解は書かないこと）。
+// 正解はGM画面の「問題の正解」から登録する。問題文を1文字でも変えたら、正解の登録もやり直す。
 const QUIZ_BANK = [
-  { q: '日本でいちばん高い山は富士山である。', a: true },
-  { q: '1時間は100分である。', a: false },
-  { q: 'クモは昆虫の仲間である。', a: false },
-  { q: '水は、1気圧のもとでは100℃で沸騰する。', a: true },
-  { q: 'オリンピックの五輪マークの輪は6つある。', a: false },
-  { q: '三角形の内角の和は180度である。', a: true },
-  { q: '太陽は西から昇る。', a: false },
-  { q: 'イルカは哺乳類である。', a: true },
-  { q: '将棋の駒「歩」は、1回で2マス前に進める。', a: false },
-  { q: 'うるう年の2月は29日まである。', a: true },
+  '日本でいちばん高い山は富士山である。',
+  '1時間は100分である。',
+  'クモは昆虫の仲間である。',
+  '水は、1気圧のもとでは100℃で沸騰する。',
+  'オリンピックの五輪マークの輪は6つある。',
+  '三角形の内角の和は180度である。',
+  '太陽は西から昇る。',
+  'イルカは哺乳類である。',
+  '将棋の駒「歩」は、1回で2マス前に進める。',
+  'うるう年の2月は29日まである。',
 ];
-
-// ピストスの物語テキスト（仮）。先頭から1日目、2日目…の順。
-// normal：通常の朝（このあとにヒントが続く）、off：システムがOFFにされていた朝（1日目は使われない）
-const STORIES = {
-  normal: [
-    '【仮テキスト・1日目】\nおはようございます。管制AIピストスです。\n航行は順調です。記録の断片を1つ復元しました。',
-    '【仮テキスト・2日目】\nおはようございます。2日目の朝です。\n記録の断片を1つ復元しました。',
-    '【仮テキスト・3日目】\nおはようございます。3日目の朝です。\n記録の断片を1つ復元しました。',
-    '【仮テキスト・4日目】\nおはようございます。航程の半分を過ぎました。\n記録の断片を1つ復元しました。',
-    '【仮テキスト・5日目】\nおはようございます。5日目の朝です。\n記録の断片を1つ復元しました。',
-    '【仮テキスト・6日目】\nおはようございます。6日目の朝です。\n記録の断片を1つ復元しました。',
-    '【仮テキスト・7日目】\nおはようございます。最後の朝です。\n記録の断片を1つ復元しました。',
-  ],
-  off: [
-    '',
-    '【仮テキスト・2日目／停止】\n……システム停止。配線の復旧が必要です。',
-    '【仮テキスト・3日目／停止】\n……システム停止。配線の復旧が必要です。',
-    '【仮テキスト・4日目／停止】\n……システム停止。配線の復旧が必要です。',
-    '【仮テキスト・5日目／停止】\n……システム停止。配線の復旧が必要です。',
-    '【仮テキスト・6日目／停止】\n……システム停止。配線の復旧が必要です。',
-    '【仮テキスト・7日目／停止】\n……システム停止。配線の復旧が必要です。',
-  ],
-};
 </script>
 
 <script>
@@ -165,7 +142,8 @@ function missionHtml(p) {
       ? `最初は、昨夜のリーダー<br><b class="big">${esc(p.leader)}さん</b>`
       : `<b class="big on">復旧成功！</b><br>時計回りで、次の人へ端末を渡してください`,
     answer: '',
-    frozen: `<b class="big off">感電！</b><br>あと <b id="freeze">${Math.ceil(p.freezeMs / 1000)}</b> 秒 動けません`,
+    judging: '<span id="judge">判定中…</span>',
+    frozen: `<b class="big off">感電！</b><br>時計回りで、次の人へ端末を渡してください<br>次の問題まで あと <b id="freeze">${Math.ceil(p.freezeMs / 1000)}</b> 秒`,
     done: '<b class="big on">システム復旧完了</b>',
   }[p.phase];
   const end = p.wire ? WIRE[p.wire] : WIRE.src;
@@ -304,57 +282,12 @@ async function boot() {
     S = mine ? c.state : (data.state || newGame());
     dirty = !!mine;
   }
+  if (S.ho && S.ho.type === 'announce') S.ho = null; // 廃止した画面のまま保存されていた場合
   channel = sb.channel('pst-mission');
   channel.subscribe();
-  cache(); render(); flush();
+  cache(); render(); flush(); loadQuiz();
   // 通信断などで公開画面だけ古いまま残らないよう、読み込み時に合わせ直す
   if (S.phase === 'morning' && today().mission) publish(publicMission()); else publishIdle();
-}
-
-/* ============================================================
-   ヒント生成：全パターンの文を作り、真のものから選ぶ
-   ============================================================ */
-function hintCatalog() { // test の引数 pos は「装置番号 → 席番号」
-  const out = [], add = (type, key, text, test) => out.push({ type, key: type + ':' + key, text, test });
-  const gap = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 8 - d); };
-  const INNER = [0, 1], OUTER = [3, 4, 5, 6, 7];
-  const N = d => `「${DEVICES[d]}」`;
-  DEVICES.forEach((_, a) => {
-    for (let b = a + 1; b < 8; b++) {
-      add('adjacent', a + '-' + b, `${N(a)}と${N(b)}の装置は、隣り合っている。`, p => gap(p[a], p[b]) === 1);
-      add('apart', a + '-' + b, `${N(a)}と${N(b)}の装置は、隣り合っていない。`, p => gap(p[a], p[b]) !== 1);
-      add('opposite', a + '-' + b, `${N(a)}と${N(b)}の装置は、真向かいにある。`, p => gap(p[a], p[b]) === 4);
-    }
-    add('parity', a + 'e', `${N(a)}の装置は、偶数番の席にある。`, p => p[a] % 2 === 0);
-    add('parity', a + 'o', `${N(a)}の装置は、奇数番の席にある。`, p => p[a] % 2 === 1);
-    add('half', a + 'l', `${N(a)}の装置は、1〜4番のいずれかの席にある。`, p => p[a] <= 4);
-    add('half', a + 'h', `${N(a)}の装置は、5〜8番のいずれかの席にある。`, p => p[a] >= 5);
-    const near = p => INNER.some(i => i !== a && gap(p[a], p[i]) === 1);
-    add('near', a + 'y', `${N(a)}の隣に、${INNER.includes(a) ? 'もう1つの' : ''}内惑星（マーキュリー、ヴィーナス）の装置がある。`, near);
-    add('near', a + 'n', `${N(a)}の隣に、${INNER.includes(a) ? 'もう1つの' : ''}内惑星（マーキュリー、ヴィーナス）の装置はない。`, p => !near(p));
-  });
-  SEATS.forEach(s => {
-    add('zone', s + 'i', `${s}番の席の装置は、内惑星（マーキュリー、ヴィーナス）である。`, p => INNER.some(d => p[d] === s));
-    add('zone', s + 'o', `${s}番の席の装置は、外惑星（マーズ、ジュピター、サターン、ウラヌス、ネプチューン）である。`, p => OUTER.some(d => p[d] === s));
-  });
-  return out;
-}
-function permutations(n) {
-  const out = [], a = [];
-  (function go() { if (a.length === n) { out.push([...a]); return; } for (let i = 1; i <= n; i++) if (!a.includes(i)) { a.push(i); go(); a.pop(); } })();
-  return out;
-}
-// used：これまでに出したヒントの key。言い回し違いの重複も避けるため、
-// 既出ヒントから論理的に分かりきっている文は選ばない
-function drawHint(truePos, used) {
-  const all = hintCatalog(), prev = all.filter(h => used.includes(h.key));
-  const worlds = permutations(8).filter(p => prev.every(h => h.test(p)));
-  const pool = all.filter(h => !used.includes(h.key) && h.test(truePos));
-  const count = t => prev.filter(h => h.type === t).length;
-  const types = shuffle([...new Set(pool.map(h => h.type))]).sort((a, b) => count(a) - count(b));
-  for (const t of types) for (const h of shuffle(pool.filter(x => x.type === t)))
-    if (worlds.some(p => !h.test(p))) return { key: h.key, text: h.text };
-  return null;
 }
 
 /* ============================================================
@@ -364,14 +297,10 @@ function beginDay(day) {
   const prev = S.days[day - 1];
   const off = !!(prev && prev.night.wakes.some(w => w.didOff));
   S.day = day; S.phase = 'morning';
-  S.days[day] = { off, hint: null, mission: null, talk: null, vote: null, leader: null, night: null };
-  if (!off) {
-    const used = Object.values(S.days).map(d => d.hint && d.hint.key).filter(Boolean);
-    today().hint = drawHint(DEVICES.map(seatOfDevice), used);
-  }
+  S.days[day] = { off, mission: null, talk: null, vote: null, leader: null, night: null };
 }
 const newVote = () => ({ round: 1, tied: [], tied2: [], roulette: false });
-let voteSel = [], wakeSel = null, open = { secret: false, log: false };
+let voteSel = [], wakeSel = null, open = { secret: false, log: false, quiz: false };
 
 function remainTalk() { const t = today().talk; return t.endsAt ? t.endsAt - Date.now() : t.left; }
 function pendingDreams() {
@@ -382,7 +311,7 @@ function pendingDreams() {
 /* ---------- ミッション ---------- */
 function nextQuestion(m) {
   if (!m.queue.length) { // 問題を使い切ったら切り直す。直前と同じ問題は続けない
-    m.queue = shuffle(QUIZ_BANK.map((_, i) => i));
+    m.queue = shuffle(usableQuiz());
     if (m.queue.length > 1 && m.queue[0] === m.q) m.queue.push(m.queue.shift());
   }
   m.q = m.queue.shift(); m.phase = 'answer'; m.wire = null;
@@ -391,7 +320,7 @@ function publicMission() {
   const m = today().mission;
   return {
     seq: S.seq, phase: m.phase, turn: m.turn, leader: nameOf(S.days[S.day - 1].leader), success: m.success, miss: m.miss,
-    question: ['answer', 'frozen'].includes(m.phase) ? QUIZ_BANK[m.q % QUIZ_BANK.length].q : null,
+    question: ['answer', 'judging', 'frozen'].includes(m.phase) ? m.q : null,
     wire: m.wire, freezeMs: m.phase === 'frozen' ? Math.max(0, m.frozenUntil - Date.now()) : 0,
   };
 }
@@ -399,13 +328,53 @@ function commitMission() { S.seq++; publish(publicMission()); commit(); }
 function answer(k) {
   const m = today().mission;
   if (m.phase !== 'answer') return;
-  m.wire = k;
-  if (QUIZ_BANK[m.q % QUIZ_BANK.length].a === (k === 'maru')) {
+  m.wire = k; m.phase = 'judging'; m.answeredAt = Date.now();
+  commitMission(); judge();
+}
+// 正解はデータベースだけが知っている。通信に失敗したら tick から再送する（回答は変えられない）
+let judging = false, judgeAt = 0;
+async function judge() {
+  const m = today().mission;
+  if (judging) return;
+  judging = true;
+  const { data, error } = await rpc('pst_quiz_judge', { p_pass: pass, p_q: m.q, p_a: m.wire === 'maru' });
+  judging = false;
+  if (S.phase !== 'morning' || today().mission !== m || m.phase !== 'judging') return;
+  if (error) { judgeAt = Date.now() + 1500; if ($('judge')) $('judge').textContent = '通信できません。自動で再送しています…'; return; }
+  if (!data.registered) { nextQuestion(m); commitMission(); return; } // 正解が未登録の問題は数えずに差し替える
+  // 正解でも誤答でも、1問答えたら次の人へ交代する
+  if (data.correct) {
     m.success++;
-    if (m.success >= GOAL) { m.phase = 'done'; m.ms = Date.now() - m.startedAt; }
+    if (m.success >= GOAL) { m.phase = 'done'; m.ms = m.answeredAt - m.startedAt; }
     else { m.phase = 'pass'; m.turn++; m.wire = null; }
-  } else { m.miss++; m.phase = 'frozen'; m.frozenUntil = Date.now() + FREEZE_MS; }
+  } else { m.miss++; m.turn++; m.phase = 'frozen'; m.frozenUntil = Date.now() + FREEZE_MS; }
   commitMission();
+}
+
+/* ---------- 問題の正解の登録 ---------- */
+let quizMissing = null; // 正解が未登録の問題文。null は未確認
+const usableQuiz = () => QUIZ_BANK.filter(q => !(quizMissing || []).includes(q));
+async function loadQuiz() {
+  const { data, error } = await rpc('pst_quiz_missing', { p_pass: pass, p_qs: QUIZ_BANK });
+  quizMissing = error ? null : data;
+  if ($('dQuiz')) $('dQuiz').innerHTML = quizHtml();
+}
+function quizHtml() {
+  const n = QUIZ_BANK.length, miss = quizMissing;
+  return `<summary>問題の正解：${miss ? `<span class="${miss.length ? 'off' : 'on'}">登録済み ${n - miss.length} / ${n}</span>` : '<span class="off">未確認</span>'}</summary>
+    ${miss ? '' : `<p>登録状況を確認できません。通信と、データベースの準備（SQLの実行）を確認してください。</p>${btn('quizReload', 'もう一度確認する')}`}
+    <p class="small">1行に1問、「問題文」のあとにタブか「,」で区切って○か×を書きます。表計算ソフトの2列をそのまま貼り付けられます。登録済みの問題は上書きされます。</p>
+    <textarea id="quizText" rows="8" placeholder="問題文,○">${esc((miss || []).map(q => q + ',').join('\n'))}</textarea>
+    ${btn('quizSave', '正解を登録する', 'pri')}`;
+}
+function parseQuiz(text) {
+  const answers = {}, bad = [];
+  text.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+    if (QUIZ_BANK.includes(l.replace(/[\s,，]+$/, ''))) return; // ○×がまだ書かれていない行は飛ばす
+    const m = l.match(/^(.*?)[\s,，]+([○〇◯o]|true|[×✕✖❌x]|false)$/iu);
+    if (m && QUIZ_BANK.includes(m[1])) answers[m[1]] = /^([○〇◯o]|true)$/iu.test(m[2]); else bad.push(l);
+  });
+  return { answers, bad };
 }
 function bindWire() {
   const svg = $('wire'); let drag = false, last = 0;
@@ -434,7 +403,7 @@ let screenKey = '', screenAt = 0;
 function render() {
   const key = S.ho ? S.ho.type + '/' + (S.ho.stage || '') : 'gm/' + S.phase;
   if (key !== screenKey) { screenKey = key; screenAt = Date.now(); window.scrollTo(0, 0); }
-  if (S.ho) { open = { secret: false, log: false }; return renderHand(); }
+  if (S.ho) { open = { secret: false, log: false, quiz: false }; return renderHand(); }
   renderGM();
 }
 
@@ -451,11 +420,6 @@ function renderHand() {
     if (m.phase === 'pass') act.insertAdjacentHTML('beforeend', '<br>' + btn('received', '受け取りました', 'pri'));
     if (m.phase === 'answer') { act.textContent = '「問題」の端子から、○か×の端子まで配線を引いてください'; bindWire(); }
     if (m.phase === 'done') act.insertAdjacentHTML('beforeend', '<br>GMに端末を返してください');
-    return;
-  }
-  if (h.type === 'announce') {
-    const d = today();
-    app.innerHTML = `<div class="hand"><div class="center" data-tap5="1"><p class="small">管制AI ピストス</p><p style="white-space:pre-line">${esc(storyText())}</p>${d.hint ? `<p class="hint">${esc(d.hint.text)}</p>` : ''}</div></div>`;
     return;
   }
   if (h.type === 'roulette') return renderRoulette(h);
@@ -504,7 +468,6 @@ function renderRoulette(h) {
   step();
 }
 
-const storyText = () => { const a = today().off ? STORIES.off : STORIES.normal; return a[S.day - 1] || a[a.length - 1] || ''; };
 function winner() {
   const seat = seatOfDevice(EARTH), p = S.final.picks.find(x => x.seat === seat).p;
   return { seat, p, cult: isCult(p) };
@@ -519,10 +482,12 @@ function renderGM() {
     <div class="panel">${panels[S.phase]()}</div>
     <details class="panel" id="dSecret" ${open.secret ? 'open' : ''}><summary>装置と役職（GM専用）</summary>${secretHtml()}</details>
     ${S.phase === 'setup' ? '' : `<details class="panel" id="dLog" ${open.log ? 'open' : ''}><summary>記録：投票・夜・ミッション（GM専用）</summary>${logHtml()}</details>`}
+    <details class="panel" id="dQuiz" ${open.quiz ? 'open' : ''}>${quizHtml()}</details>
     <div class="panel"><b>参加者用ミッション画面</b><p class="small" style="word-break:break-all">${esc(viewUrl)}</p>${btn('copyUrl', 'URLをコピー', '', viewUrl)}</div>
     <div>${btn('reset', 'ゲームをリセット', 'danger')}${btn('logout', '合言葉を消して終了')}</div></div>`;
   if (conflict) setSync('別の端末で更新されています。この端末を再読み込みしてください', true);
   $('dSecret').ontoggle = e => { open.secret = e.target.open; };
+  $('dQuiz').ontoggle = e => { open.quiz = e.target.open; };
   if ($('dLog')) $('dLog').ontoggle = e => { open.log = e.target.open; };
   document.querySelectorAll('[data-name]').forEach(i => { i.oninput = () => { S.names[i.dataset.name] = i.value; dirty = true; cache(); }; i.onchange = flush; });
   tick();
@@ -538,7 +503,7 @@ const panels = {
     else if (!m) next = `<p><b class="off">システムがOFFにされています。</b>復旧ミッションを行ってください。</p><p>最初の回答者：昨夜のリーダー <b>${esc(nameOf(S.days[S.day - 1].leader))}さん</b>（以降は時計回り）</p>${btn('missionStart', 'ミッションを開始して端末を渡す', 'pri')}`;
     else if (m.phase !== 'done') next = `<p>ミッション進行中：${m.success} / ${GOAL}（経過時間は進んでいます）</p>${btn('missionBack', 'ミッション画面に戻る', 'pri')}`;
     else next = `<p>復旧完了：<b>${mmss(m.ms)}</b>（誤答 合計${m.miss}）<br>今日の議論時間：<b>${mmss(TALK_MS - m.ms)}</b></p>${btn('toTalk', '議論へ進む', 'pri')}`;
-    return `<h2>ピストスの言葉</h2><p class="story">${esc(storyText())}</p>${d.off ? '' : `<p class="hint">${d.hint ? esc(d.hint.text) : '（出せるヒントが残っていません）'}</p>`}${btn('announce', '全画面で見せる')}<hr style="border-color:var(--line)">${next}`;
+    return next;
   },
 
   discussion: () => {
@@ -585,7 +550,7 @@ function logHtml() {
   const J = a => a.map(p => esc(nameOf(p))).join('、');
   return Object.keys(S.days).map(Number).sort((a, b) => b - a).map(k => {
     const d = S.days[k], n = d.night, v = d.vote;
-    let h = `<h3>${k}日目</h3><div>朝：${d.off ? 'システムOFF（ヒントなし）' : 'ヒント「' + esc(d.hint ? d.hint.text : 'なし') + '」'}</div>`;
+    let h = `<h3>${k}日目</h3><div>朝：システム${d.off ? 'OFF' : 'ON'}</div>`;
     if (d.mission) h += `<div>ミッション：${d.mission.phase === 'done' ? mmss(d.mission.ms) : '進行中'}・成功${d.mission.success}・誤答合計${d.mission.miss}</div>`;
     if (v) h += `<div>投票：${d.leader !== null ? `<b>${esc(nameOf(d.leader))}</b>` : '集計中'}${v.tied.length ? `（同数 ${J(v.tied)} → 決選投票${v.tied2.length ? `も同数 ${J(v.tied2)}${v.roulette ? ' → ルーレット' : ''}` : ''}）` : ''}</div>`;
     if (n && n.devices) h += `<table><tr><th>起床順</th><th>装置</th><th>席</th><th>起きた人</th><th>システム</th></tr>${n.devices.map((dev, i) => { const w = n.wakes[i]; return `<tr><td>${i + 1}</td><td>${dev}</td><td>${seatOfDevice(dev)}</td><td>${w ? esc(nameOf(w.p)) : '―'}</td><td>${!w ? '―' : w.didOff ? '<b class="off">OFFを実行</b>' : w.sawOff ? 'OFFを確認' : 'ONを確認'}</td></tr>`; }).join('')}</table>`;
@@ -607,6 +572,7 @@ function tick() {
     if ($('clock')) { $('clock').textContent = mmss(ms); $('clock').classList.toggle('over', ms <= 0); }
     if (today().talk.endsAt && ms <= 0 && !beeped) { beeped = true; beep(); }
   }
+  if (S.phase === 'morning' && today().mission && today().mission.phase === 'judging' && !judging && Date.now() >= judgeAt) judge();
   if (S.ho && S.ho.type === 'mission') {
     const m = today().mission;
     if (m.phase === 'frozen') {
@@ -637,11 +603,24 @@ const actions = {
     if (S.names.some(n => !n) || new Set(S.names).size !== 8) return ask('8人分の名前を、重複しないように入力してください。', '閉じる', false);
     beginDay(1); commit();
   },
-  announce() { ho('announce'); },
-
-  missionStart() {
-    today().mission = { phase: 'pass', startedAt: Date.now(), turn: 1, success: 0, miss: 0, queue: shuffle(QUIZ_BANK.map((_, i) => i)), q: null, wire: null, frozenUntil: 0, ms: null };
+  async missionStart() {
+    const d = today();
+    if (!quizMissing || quizMissing.length) await loadQuiz();
+    if (d !== today() || d.mission) return;
+    if (!quizMissing) return ask('問題の正解を確認できません。\n通信と、データベースの準備を確認してください。', '閉じる', false);
+    if (!usableQuiz().length) return ask('問題の正解が登録されていません。\n「問題の正解」から登録してください。', '閉じる', false);
+    d.mission = { phase: 'pass', startedAt: Date.now(), turn: 1, success: 0, miss: 0, queue: shuffle(usableQuiz()), q: null, wire: null, frozenUntil: 0, ms: null };
     S.ho = { type: 'mission' }; commitMission();
+  },
+  quizReload() { loadQuiz(); },
+  async quizSave() {
+    const { answers, bad } = parseQuiz($('quizText').value), n = Object.keys(answers).length;
+    if (bad.length) return ask(`読み取れない行が${bad.length}行あります。登録はしていません。\n問題文がアプリ内のものと一致しているか確認してください。\n\n${bad.slice(0, 3).join('\n')}`, '閉じる', false);
+    if (!n) return ask('○か×が書かれた行がありません。', '閉じる', false);
+    const { error } = await rpc('pst_quiz_set', { p_pass: pass, p_answers: answers });
+    if (error) return ask('登録できませんでした。\n' + error.message, '閉じる', false);
+    await loadQuiz();
+    ask(`${n}問の正解を登録しました。`, '閉じる', false);
   },
   missionBack() { ho('mission'); },
   received() { const m = today().mission; if (m.phase === 'pass') { nextQuestion(m); commitMission(); } },
