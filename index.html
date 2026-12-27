@@ -206,7 +206,8 @@ let REG = null;       // 席番号 → {device, role}
 let pass = localStorage.getItem(PASS_KEY) || '';
 let base = 0, dirty = false, busy = false, pending = null, conflict = false;
 
-const newGame = names => ({ phase: 'setup', names: names || Array(8).fill(''), day: 1, days: {}, final: null, ho: null, seq: Date.now() });
+const DEFAULT_NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']; // 表示するときに「さん」が付く
+const newGame = names => ({ phase: 'setup', names: names || [...DEFAULT_NAMES], day: 1, days: {}, final: null, ho: null, seq: Date.now() });
 const today = () => S.days[S.day];
 // 人は「初期席 - 1」の番号で管理する。役職は人に、装置は席に付く
 const nameOf = p => S.names[p];
@@ -280,6 +281,7 @@ async function boot() {
     S = mine ? c.state : (data.state || newGame());
     dirty = !!mine;
   }
+  if (S.phase === 'setup' && S.names.every(n => !n)) S.names = [...DEFAULT_NAMES];
   if (S.ho && S.ho.type === 'announce') S.ho = null; // 廃止した画面のまま保存されていた場合
   channel = sb.channel('pst-mission');
   channel.subscribe();
@@ -404,6 +406,7 @@ function render() {
   renderGM();
 }
 
+const checkText = c => c.before ? '先に起きている' : '起きた形跡はない';
 const returnBox = '<div class="hand"><div class="center big" data-tap5="1">GMに端末を返してください</div></div>';
 const gate = (p, note) => `<div class="hand"><div class="center" data-tap5="1"><div class="big">${esc(nameOf(p))}さん</div><p>${note}</p></div>${btn('open', '画面を開く', 'pri')}</div>`;
 
@@ -438,7 +441,14 @@ function renderHand() {
     return;
   }
   if (h.type === 'wake') {
-    const off = today().night.wakes.some(w => w.didOff);
+    const wakes = today().night.wakes, me = wakes[wakes.length - 1], off = wakes.some(w => w.didOff);
+    if (me.sawOff) { // OFFの状態で起きた人は、必ず1人について「自分より先に起きたか」を確認する
+      const head = `<h2>${esc(nameOf(h.p))}さん</h2><p>現在のシステム</p><div class="status off">OFF</div>`;
+      app.innerHTML = me.check
+        ? `<div class="hand">${head}<div class="center"><p><b class="big">${esc(nameOf(me.check.p))}さん</b> は</p><div class="big hint">${checkText(me.check)}</div></div>${btn('handDone', '確認を終える', 'pri')}</div>`
+        : `<div class="hand">${head}<p>自分より先に起きたかどうかを確認する人を、1人選んでください</p><div class="grid">${ALL.filter(p => p !== h.p).map(p => btn('checkWake', esc(nameOf(p)) + 'さん', '', p)).join('')}</div><p class="small">選び直しはできません</p></div>`;
+      return;
+    }
     app.innerHTML = `<div class="hand"><h2>${esc(nameOf(h.p))}さん</h2><p>現在のシステム</p><div class="status ${off ? 'off' : 'on'}">${off ? 'OFF' : 'ON'}</div>
       ${isCult(h.p) && !off ? `<p>${btn('sysOff', 'システムをOFFにする', 'danger')}</p>` : ''}<p>${btn('handDone', '確認を終える', 'pri')}</p></div>`;
     return;
@@ -547,6 +557,7 @@ function logHtml() {
     if (d.mission) h += `<div>ミッション：${d.mission.phase === 'done' ? mmss(d.mission.ms) : '進行中'}・成功${d.mission.success}・誤答合計${d.mission.miss}</div>`;
     if (v) h += `<div>投票：${d.leader !== null ? `<b>${esc(nameOf(d.leader))}</b>` : '集計中'}${v.tied.length ? `（同数 ${J(v.tied)} → 決選投票${v.tied2.length ? `も同数 ${J(v.tied2)}${v.roulette ? ' → ルーレット' : ''}` : ''}）` : ''}</div>`;
     if (n && n.devices) h += `<table><tr><th>起床順</th><th>装置</th><th>席</th><th>起きた人</th><th>システム</th></tr>${n.devices.map((dev, i) => { const w = n.wakes[i]; return `<tr><td>${i + 1}</td><td>${dev}</td><td>${seatOfDevice(dev)}</td><td>${w ? esc(nameOf(w.p)) : '―'}</td><td>${!w ? '―' : w.didOff ? '<b class="off">OFFを実行</b>' : w.sawOff ? 'OFFを確認' : 'ONを確認'}</td></tr>`; }).join('')}</table>`;
+    if (n) h += n.wakes.filter(w => w.check).map(w => `<div>起床の確認：${esc(nameOf(w.p))} → ${esc(nameOf(w.check.p))}（${checkText(w.check)}）</div>`).join('');
     if (n) h += n.dreams.map(x => `<div>夢のお告げ：${esc(nameOf(x.p))} → ${x.seat}番（${REG[x.seat].device}）</div>`).join('');
     return h;
   }).join('');
@@ -657,6 +668,13 @@ const actions = {
   dreamSeat(v) {
     const h = S.ho; if (h.seat || +v === h.p + 1) return;
     h.seat = +v; today().night.dreams.push({ p: h.p, seat: h.seat }); commit();
+  },
+  checkWake(v) {
+    const h = S.ho, wakes = today().night.wakes, me = wakes[wakes.length - 1], p = +v;
+    if (!me.sawOff || me.check || p === h.p) return;
+    // これから起きる予定の人も「起きた形跡はない」になる（予定があることは伝えない）
+    me.check = { p, before: wakes.slice(0, -1).some(w => w.p === p) };
+    h.stage = 'result'; commit();
   },
   handDone() { S.ho.stage = 'return'; commit(); },
   toMorning() { beginDay(S.day + 1); commit(); },
