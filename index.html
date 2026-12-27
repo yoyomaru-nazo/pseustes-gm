@@ -25,8 +25,6 @@
   .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin:10px 0; }
   .grid button { margin:0; }
   .hint { font-size:19px; font-weight:bold; color:var(--warn); }
-  .clock { font-size:60px; font-weight:bold; font-variant-numeric:tabular-nums; text-align:center; line-height:1.3; }
-  .clock.over { color:var(--ng); }
   .big { font-size:26px; font-weight:bold; }
   table { border-collapse:collapse; width:100%; font-size:14px; margin:6px 0; }
   th,td { border:1px solid var(--line); padding:5px 6px; text-align:center; }
@@ -87,7 +85,7 @@ const QUIZ_BANK = [
 const SUPABASE_URL = 'https://oohnnqfyhcekguaztnvc.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9vaG5ucWZ5aGNla2d1YXp0bnZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NzcyMDIsImV4cCI6MjExMTQ1MzIwMn0.4x8t5SQFzr9JIQ8_TuizQTWCIwMyUrtBszlw7iRyUpY';
 
-const LAST_DAY = 7, TALK_MS = 8 * 60 * 1000, GOAL = 10, FREEZE_MS = 10 * 1000, WAKE_COUNT = 4;
+const LAST_DAY = 7, GOAL = 10, FREEZE_MS = 10 * 1000, WAKE_COUNT = 4;
 const DEVICES = ['マーキュリー', 'ヴィーナス', 'アース', 'マーズ', 'ジュピター', 'サターン', 'ウラヌス', 'ネプチューン'];
 const EARTH = 'アース';
 const ROLES = { gov: '政府', boss: '新宗教・上司', minion: '新宗教・部下' };
@@ -297,12 +295,11 @@ function beginDay(day) {
   const prev = S.days[day - 1];
   const off = !!(prev && prev.night.wakes.some(w => w.didOff));
   S.day = day; S.phase = 'morning';
-  S.days[day] = { off, mission: null, talk: null, vote: null, leader: null, night: null };
+  S.days[day] = { off, mission: null, vote: null, leader: null, night: null };
 }
 const newVote = () => ({ round: 1, tied: [], tied2: [], roulette: false });
 let voteSel = [], wakeSel = null, open = { secret: false, log: false, quiz: false };
 
-function remainTalk() { const t = today().talk; return t.endsAt ? t.endsAt - Date.now() : t.left; }
 function pendingDreams() {
   const n = today().night;
   return SEATS.map(s => s - 1).filter(p => roleOf(p) === 'minion' && !n.wakes.some(w => w.p === p) && !n.dreams.some(d => d.p === p));
@@ -476,7 +473,7 @@ const nameBtns = (act, list, sel = [], ban = []) => `<div class="grid">${list.ma
 const ALL = SEATS.map(s => s - 1);
 
 function renderGM() {
-  const ph = { setup: '準備', morning: '朝', discussion: '昼・議論', vote: '投票', night: '夜', final: '最終席選び', end: '終了' }[S.phase];
+  const ph = { setup: '準備', morning: '朝', discussion: '議論', vote: '投票', night: '夜', final: '最終席選び', end: '終了' }[S.phase];
   const viewUrl = location.origin + location.pathname + '?mission';
   app.innerHTML = `<div class="wrap"><h1>${S.phase === 'setup' ? '' : S.day + '日目 '}${ph}</h1><div id="sync">${conflict ? '' : dirty || pending ? '保存中…' : '保存済み'}</div>
     <div class="panel">${panels[S.phase]()}</div>
@@ -502,15 +499,11 @@ const panels = {
     if (!d.off) next = btn('toTalk', '議論へ進む', 'pri');
     else if (!m) next = `<p><b class="off">システムがOFFにされています。</b>復旧ミッションを行ってください。</p><p>最初の回答者：昨夜のリーダー <b>${esc(nameOf(S.days[S.day - 1].leader))}さん</b>（以降は時計回り）</p>${btn('missionStart', 'ミッションを開始して端末を渡す', 'pri')}`;
     else if (m.phase !== 'done') next = `<p>ミッション進行中：${m.success} / ${GOAL}（経過時間は進んでいます）</p>${btn('missionBack', 'ミッション画面に戻る', 'pri')}`;
-    else next = `<p>復旧完了：<b>${mmss(m.ms)}</b>（誤答 合計${m.miss}）<br>今日の議論時間：<b>${mmss(TALK_MS - m.ms)}</b></p>${btn('toTalk', '議論へ進む', 'pri')}`;
+    else next = `<p>復旧完了：<b>${mmss(m.ms)}</b>（誤答 合計${m.miss}）</p>${btn('toTalk', '議論へ進む', 'pri')}`;
     return next;
   },
 
-  discussion: () => {
-    const t = today().talk;
-    return `<h2>議論</h2><p class="small">席の移動は自由です。${today().mission ? `ミッションの${mmss(today().mission.ms)}を差し引いています。` : ''}</p><div class="clock" id="clock"></div>
-      ${t.endsAt ? btn('talkPause', '一時停止') : btn('talkStart', t.started ? '再開' : 'タイマー開始', 'pri', '', t.left <= 0)}${btn('toVote', '議論を終えて投票へ')}`;
-  },
+  discussion: () => btn('toVote', '議論を終えて投票へ', 'pri'),
 
   vote: () => {
     const d = today(), v = d.vote, last = S.day === LAST_DAY;
@@ -559,19 +552,9 @@ function logHtml() {
   }).join('');
 }
 
-/* ---------- 時計 ---------- */
-let beeped = false, audio = null;
-function beep() {
-  try { [0, .4, .8].forEach(t => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = .3; o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .25); }); } catch (e) {}
-  if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
-}
+/* ---------- 定期処理（判定の再送・フリーズの解除） ---------- */
 function tick() {
   if (!S) return;
-  if (S.phase === 'discussion') {
-    const ms = remainTalk();
-    if ($('clock')) { $('clock').textContent = mmss(ms); $('clock').classList.toggle('over', ms <= 0); }
-    if (today().talk.endsAt && ms <= 0 && !beeped) { beeped = true; beep(); }
-  }
   if (S.phase === 'morning' && today().mission && today().mission.phase === 'judging' && !judging && Date.now() >= judgeAt) judge();
   if (S.ho && S.ho.type === 'mission') {
     const m = today().mission;
@@ -628,18 +611,9 @@ const actions = {
   toTalk() {
     const d = today();
     if (d.off && !(d.mission && d.mission.phase === 'done')) return;
-    d.talk = { left: Math.max(0, TALK_MS - (d.mission ? d.mission.ms : 0)), endsAt: null, started: false };
-    S.phase = 'discussion'; beeped = false; publishIdle(); commit();
+    S.phase = 'discussion'; publishIdle(); commit();
   },
-  talkStart() {
-    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
-    const t = today().talk; if (t.endsAt) return;
-    t.endsAt = Date.now() + t.left; t.started = true; beeped = false; commit();
-  },
-  talkPause() { const t = today().talk; t.left = Math.max(0, remainTalk()); t.endsAt = null; commit(); },
-  async toVote() {
-    if (remainTalk() > 0 && !await ask('まだ議論の時間が残っています。\n投票へ進みますか？', '投票へ進む', false)) return;
-    const t = today().talk; t.left = Math.max(0, remainTalk()); t.endsAt = null;
+  toVote() {
     today().vote = newVote(); voteSel = []; S.phase = 'vote'; commit();
   },
 
