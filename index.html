@@ -257,7 +257,8 @@ function parseReg(raw) {
 
 function loginScreen(msg = '') {
   app.innerHTML = `<div class="hand"><h1>プセウステースの船 GM管理</h1><p class="off">${esc(msg)}</p>
-    <input id="pass" type="password" placeholder="GMの合言葉" autocomplete="current-password">
+    <!-- type="password" にするとスマホで日本語入力ができなくなるため、text にしている -->
+    <input id="pass" type="text" inputmode="text" lang="ja" placeholder="GMの合言葉" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
     <p>${btn('login', 'はじめる', 'pri')}</p></div>`;
 }
 
@@ -501,7 +502,7 @@ function renderGM() {
 }
 
 const panels = {
-  setup: () => `<h2>名前の登録</h2><p>初期席の番号に合わせて、8人の名前を入力してください。</p><div class="names">${ALL.map(p => `<b>${p + 1}番</b><input data-name="${p}" maxlength="12" value="${esc(S.names[p])}">`).join('')}</div>${btn('start', 'ゲームを始める', 'pri')}`,
+  setup: () => `<h2>名前の登録</h2><p>初期席の番号に合わせて、8人の名前を入力してください。</p><div class="names">${ALL.map(p => `<b>${p + 1}番</b><input type="text" lang="ja" autocomplete="off" data-name="${p}" maxlength="12" value="${esc(S.names[p])}">`).join('')}</div>${btn('start', 'ゲームを始める', 'pri')}`,
 
   morning: () => {
     const d = today(), m = d.mission;
@@ -579,7 +580,7 @@ function tick() {
 /* ---------- ボタンの処理 ---------- */
 const ho = (type, extra = {}) => { S.ho = { type, ...extra }; commit(); };
 const actions = {
-  login() { pass = $('pass').value.trim(); if (pass) { app.innerHTML = '<div class="hand">確認中…</div>'; boot(); } },
+  login() { pass = $('pass').value.normalize('NFC').trim(); if (pass) { app.innerHTML = '<div class="hand">確認中…</div>'; boot(); } },
   retry() { location.reload(); },
   async logout() {
     if (dirty || pending) return ask('まだ保存できていないデータがあります。保存が終わってから操作してください。', '閉じる', false);
@@ -704,7 +705,8 @@ function startGM() {
     taps = Date.now() - lastTap < 1200 ? taps + 1 : 1; lastTap = Date.now();
     if (taps >= 5) { taps = 0; S.ho = null; commit(); }
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pass') actions.login(); });
+  // 日本語の変換を確定するEnterでは進まない
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && e.target.id === 'pass') actions.login(); });
   setInterval(tick, 200);
   boot();
 }
